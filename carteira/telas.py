@@ -557,6 +557,39 @@ def detalhes_tecnicos(ctx: Contexto, modelo: Modelo | None) -> None:
             f"{e.semanas_limitadas}."
         )
 
+        # O que cada carteira tira e quanto fica de cada ativo
+        pesos = pd.DataFrame(carteiras, index=modelo.dentro)
+        zerado = pesos < 1e-3
+        st.markdown("**O que cada carteira tira e quanto fica de cada ativo**")
+        notas = []
+        for nome in pesos.columns:
+            fora = list(pesos.index[zerado[nome]])
+            if nome == "Sua carteira hoje":
+                notas.append(f"- **{nome}**: " + (f"você ainda não tem {', '.join(fora)}." if fora else "tem todos os ativos."))
+            else:
+                notas.append(f"- **{nome}**: " + (f"retira {', '.join(fora)} ({len(fora)} de {len(pesos)})."
+                                                  if fora else "não retira nenhum ativo."))
+        st.markdown("\n".join(notas))
+        escolhida = next(n for n in pesos.columns if n.endswith("(escolhida)"))
+        ordem = pesos.assign(_g=modelo.grupos).sort_values(["_g", escolhida], ascending=[True, False]).index
+        tabela = pesos.loc[ordem]
+        st.dataframe(
+            pd.DataFrame({"Tipo": pd.Series(modelo.grupos, index=modelo.dentro).loc[ordem]})
+            .join(tabela.where(~zerado.loc[ordem]).map(lambda v: "— retirado" if pd.isna(v) else _pct(v))),
+            width="stretch", height=min(38 + 35 * len(tabela), 600),
+        )
+        st.caption(
+            f"% de cada ativo **dentro da parte de ações, FIIs e Fiagro**, que pelas suas metas é "
+            f"{_pct(modelo.fatia)} da carteira inteira (para ter o % da carteira inteira, multiplique por "
+            f"{_num(modelo.fatia)}). “— retirado” = o modelo deixa o ativo em 0%. O site nunca manda vender: "
+            "um ativo retirado só deixa de receber aportes e vai perdendo peso. Ativos sem histórico suficiente "
+            "não entram nesta comparação."
+        )
+        relatorio.registrar("Modelos comparados", pd.DataFrame({
+            "Ativo": tabela.index, "Tipo": pd.Series(modelo.grupos, index=modelo.dentro).loc[ordem].to_numpy(),
+            **{f"% {nome}": tabela[nome].where(~zerado.loc[ordem, nome], 0.0).to_numpy() for nome in tabela.columns},
+        }))
+
         col1, col2 = st.columns(2)
         with col1:
             fig = go.Figure()

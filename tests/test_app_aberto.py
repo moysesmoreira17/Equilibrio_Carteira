@@ -167,7 +167,9 @@ def test_link_com_metas_aplica_sozinho_e_gera_o_excel(fontes):
     assert not at.exception, at.exception
     assert any("% depois" in d.value.columns for d in at.dataframe)  # metas do link valeram
     abas = at.session_state["_relatorio"]
-    assert {"Carteira hoje", "Rentabilidade", "Metas por classe", "Carteira ideal", "Plano de aporte"} <= set(abas)
+    assert {"Carteira hoje", "Rentabilidade", "Metas por classe", "Carteira ideal", "Plano de aporte",
+            "Modelos comparados"} <= set(abas)
+    assert any("O que cada carteira tira" in m.value for m in at.markdown)
     wb = load_workbook(io.BytesIO(relatorio.excel(abas)))
     assert wb["Metas por classe"]["B2"].number_format == "0.0%"
     assert "IVVB11" in set(abas["Carteira ideal"]["Ativo"])
