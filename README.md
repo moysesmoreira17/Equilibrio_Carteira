@@ -15,11 +15,13 @@ Suba o extrato da **Área do Investidor da B3** e veja a sua carteira de um jeit
 
 ## Como usar
 
-1. Entre em investidor.b3.com.br, vá em **Extratos → Movimentação**, filtre desde a sua
-   primeira compra até hoje e baixe em **Excel**.
-2. Opcional: baixe também a **Posição** de hoje (mostra o Tesouro e outra renda fixa pelo
-   valor de hoje e confere as quantidades).
-3. Abra o site e suba os arquivos.
+1. Entre em investidor.b3.com.br com o seu CPF.
+2. **Movimentação (obrigatória):** menu da esquerda **Extratos → Movimentação** → **Filtrar**
+   desde a sua primeira compra até hoje → **Baixar** (Excel).
+3. **Posição (opcional):** menu da esquerda **Minha carteira → Investimentos** → aba
+   **Posição** → **Baixar** (Excel). Mostra o Tesouro e outra renda fixa pelo valor de hoje e
+   confere as quantidades.
+4. Abra o site e suba os arquivos.
 
 ## Privacidade
 

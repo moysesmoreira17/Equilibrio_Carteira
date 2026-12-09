@@ -99,12 +99,18 @@ def _classe_da_aba(aba: str, produto: str, ticker: str, conhecidas: dict[str, st
         return "Exterior" if any(k in p for k in PALAVRAS_EXTERIOR) else "Ação"
     if "fundo" in a:
         return "Fiagro" if ("AGRO" in p or "FIAGRO" in p) else "FII"
-    return "Ação"
+    if "aco" in a:
+        return "Ação"
+    return classe_provavel(ticker, produto)
 
 
 def ler_posicao(arquivo, nome: str | None = None, classes_conhecidas: dict[str, str] | None = None) -> pd.DataFrame:
     """Uma linha por ativo: ativo, classe, quantidade, preco_referencia, valor_atualizado,
-    valor_aplicado (Tesouro e renda fixa) e data_referencia."""
+    valor_aplicado (Tesouro e renda fixa) e data_referencia.
+
+    Baixado em Minha carteira → Investimentos → aba Posição → Baixar. Aceita as variações de
+    cabeçalho da B3 ("Preço de Fechamento"/"Preço Fechamento", "Valor Atualizado"/"Valor
+    Total") e tira o código do "Produto" quando não há a coluna "Código de Negociação"."""
     conhecidas = classes_conhecidas or {}
     linhas = []
     for aba, bruto in _ler_excel(arquivo).items():
@@ -112,34 +118,33 @@ def ler_posicao(arquivo, nome: str | None = None, classes_conhecidas: dict[str, 
         qtd = _achar(df, "quantidade")
         if qtd is None:
             continue
-        codigo = _achar(df, "codigo de negociacao")
+        codigo = _achar(df, "codigo de negociacao", "codigo")
         produto = _achar(df, "produto")
-        valor = _achar(df, "valor atualizado", "valor atualizado (r$)")
-        if codigo:
-            df = df[df[codigo].notna() & (df[codigo].astype(str).str.strip() != "")]
-            preco = _achar(df, "preco de fechamento", "preco de fechamento (r$)")
-            for _, r in df.iterrows():
+        valor = _achar(df, "valor atualizado", "valor atualizado (r$)", "valor total", "valor total (r$)", "valor")
+        preco = _achar(df, "preco de fechamento", "preco de fechamento (r$)", "preco fechamento",
+                       "preco fechamento (r$)", "preco")
+        aplicado = _achar(df, "valor aplicado")
+        for _, r in df.iterrows():
+            q = _numero(pd.Series([r[qtd]])).iloc[0]
+            if not np.isfinite(q) or q <= 0:
+                continue
+            texto = str(r[produto]).strip() if produto and pd.notna(r[produto]) else ""
+            if codigo and pd.notna(r[codigo]) and str(r[codigo]).strip():
                 ticker = _ticker(r[codigo])
-                q = _numero(pd.Series([r[qtd]])).iloc[0]
-                if not ticker or not np.isfinite(q) or q <= 0:
-                    continue
-                linhas.append({
-                    "ativo": ticker,
-                    "classe": _classe_da_aba(aba, r[produto] if produto else "", ticker, conhecidas),
-                    "quantidade": q,
-                    "preco_referencia": _numero(pd.Series([r[preco]])).iloc[0] if preco else np.nan,
-                    "valor_atualizado": _numero(pd.Series([r[valor]])).iloc[0] if valor else np.nan,
-                    "valor_aplicado": np.nan,
-                })
-        elif produto and valor:  # Tesouro Direto e outra renda fixa
-            aplicado = _achar(df, "valor aplicado")
-            df = df[df[produto].notna() & ~df[produto].astype(str).map(_norm).isin(["", "total"])]
-            for _, r in df.iterrows():
-                q = _numero(pd.Series([r[qtd]])).iloc[0]
-                v = _numero(pd.Series([r[valor]])).iloc[0]
-                if not np.isfinite(q) or q <= 0 or not np.isfinite(v):
-                    continue
-                nome_ativo = _nome_tesouro(str(r[produto]).strip())
+            else:
+                candidato = _ticker(texto.split(" - ")[0])
+                ticker = candidato if re.fullmatch(r"[A-Z]{4}\d{1,2}", candidato) else ""
+            v = _numero(pd.Series([r[valor]])).iloc[0] if valor else np.nan
+            if ticker:
+                p = _numero(pd.Series([r[preco]])).iloc[0] if preco else np.nan
+                if not np.isfinite(p) and np.isfinite(v):
+                    p = v / q
+                classe = conhecidas.get(ticker) or (_classe_da_aba(aba, texto, ticker, conhecidas)
+                                                    if _norm(aba) not in ("", "posicao") else classe_provavel(ticker, texto))
+                linhas.append({"ativo": ticker, "classe": classe, "quantidade": q, "preco_referencia": p,
+                               "valor_atualizado": v, "valor_aplicado": np.nan})
+            elif texto and _norm(texto) != "total" and np.isfinite(v):  # Tesouro Direto e outra renda fixa
+                nome_ativo = _nome_tesouro(texto)
                 linhas.append({
                     "ativo": nome_ativo, "classe": conhecidas.get(nome_ativo, "Renda Fixa"), "quantidade": q,
                     "preco_referencia": v / q, "valor_atualizado": v,

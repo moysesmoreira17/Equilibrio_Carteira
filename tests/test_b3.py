@@ -104,3 +104,16 @@ def test_nome_do_tesouro_fica_como_no_tesouro_direto():
     assert b3._nome_tesouro("TESOURO IPCA+ 2032") == "Tesouro IPCA+ 2032"
     assert b3._nome_tesouro("TESOURO PREFIXADO 2031") == "Tesouro Prefixado 2031"
     assert b3._nome_tesouro("TESOURO SELIC 2029") == "Tesouro Selic 2029"
+
+
+def test_posicao_no_formato_novo_da_b3():
+    """Minha carteira → Investimentos → Posição: sem a coluna de código e com 'Preço Fechamento'/'Valor Total'."""
+    df = pd.DataFrame({
+        "Produto": ["BBSE3 - BB SEGURIDADE PARTICIPAÇÕES S.A.", "MXRF11 - MAXI RENDA FII", "SNAG11 - SUNO AGRO FIAGRO"],
+        "Tipo": ["ON", "CI", "CI"], "Instituição": ["XP"] * 3, "Quantidade": [12, 118, 121],
+        "Preço Fechamento": ["R$ 35,84", "R$ 9,70", "R$ 9,50"], "Valor Total": ["R$ 430,08", "R$ 1.144,60", "R$ 1.149,50"],
+    })
+    pos = b3.ler_posicao(_excel({"Posição": df}), "posicao-2026-12-08.xlsx").set_index("ativo")
+    assert pos.at["BBSE3", "quantidade"] == 12 and pos.at["BBSE3", "preco_referencia"] == pytest.approx(35.84)
+    assert pos.at["MXRF11", "classe"] == "FII" and pos.at["SNAG11", "classe"] == "Fiagro"
+    assert pos.at["MXRF11", "valor_atualizado"] == pytest.approx(1144.60)

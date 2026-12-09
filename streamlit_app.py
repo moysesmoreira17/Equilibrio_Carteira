@@ -18,11 +18,13 @@ PRIVACIDADE = (
 
 def como_baixar() -> None:
     st.markdown(
-        "**Como pegar o extrato (2 minutos):**\n"
+        "**Como pegar os arquivos na B3 (2 minutos):**\n"
         "1. Entre em **investidor.b3.com.br** com o seu CPF.\n"
-        "2. Vá em **Extratos → Movimentação**, filtre **desde a sua primeira compra até hoje** e baixe em **Excel**.\n"
-        "3. Opcional: baixe também a **Posição** de hoje em Excel (mostra o Tesouro e outra renda fixa pelo valor "
-        "de hoje e confere as quantidades).\n"
+        "2. **Movimentação (obrigatória):** no menu da esquerda, **Extratos → Movimentação**. Em **Filtrar**, "
+        "escolha o período **desde a sua primeira compra até hoje** e clique em **Baixar** (Excel).\n"
+        "3. **Posição (opcional):** no menu da esquerda, **Minha carteira → Investimentos**. Na aba **Posição**, "
+        "clique em **Baixar** (Excel). Ela mostra o Tesouro e outra renda fixa pelo valor de hoje e confere as "
+        "quantidades.\n"
         "4. Suba os arquivos abaixo."
     )
 
