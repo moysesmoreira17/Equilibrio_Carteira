@@ -8,9 +8,10 @@ Suba o extrato da **Área do Investidor da B3** e veja a sua carteira de um jeit
    de verdade** (taxa interna de retorno de todas as compras, vendas e proventos) contra os
    mesmos aportes no CDI, no Ibovespa e no IFIX; **renda passiva** (proventos por mês,
    dividend yield).
-2. **Como seria a carteira ideal**: as classes nas suas metas (começam iguais à divisão de
-   hoje) e, dentro de cada classe, a divisão que diminui o risco (paridade de risco, menor
-   risco ou retorno ÷ risco).
+2. **Como seria a carteira ideal**: você define a % que quer em cada classe (Ações, FIIs,
+   Fiagro, Renda Fixa, Exterior), inclusive as que ainda não tem, e os ativos novos que quer
+   começar a comprar (ex.: IVVB11 para Exterior). Dentro de cada classe, o site escolhe a
+   divisão que diminui o risco (paridade de risco, menor risco ou retorno ÷ risco).
 3. **Onde aportar este mês**: quantas cotas comprar com o valor do aporte, sem vender nada.
 
 ## Como usar
@@ -21,7 +22,7 @@ Suba o extrato da **Área do Investidor da B3** e veja a sua carteira de um jeit
 3. **Posição (opcional):** menu da esquerda **Minha carteira → Investimentos** → aba
    **Posição** → **Baixar** (Excel). Mostra o Tesouro e outra renda fixa pelo valor de hoje e
    confere as quantidades.
-4. Abra o site e suba os arquivos.
+4. Abra o site, suba os arquivos e preencha **🎯 Suas metas**.
 
 ## Privacidade
 

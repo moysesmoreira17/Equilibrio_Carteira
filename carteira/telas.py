@@ -328,29 +328,23 @@ def _historico_de_compras(ctx: Contexto) -> None:
 # PASSO 2: A CARTEIRA IDEAL
 # ==========================================
 def _ajustes(ctx: Contexto) -> tuple[pd.Series, str, float, float]:
-    with st.expander("⚙️ Ajustar metas e modelo (opcional)"):
-        st.markdown("**Metas por classe (% do patrimônio).** "
-                    + "Começam iguais à divisão de hoje; coloque as suas metas para ver a carteira ideal.")
-        base = ctx.metas if not ctx.metas.empty else posicoes.alocacao_por_classe(ctx.carteira)["peso"]
-        colunas = st.columns(len(base))
-        metas = {}
-        for col, (classe, valor) in zip(colunas, base.items()):
-            metas[classe] = col.number_input(classe, min_value=0.0, max_value=100.0, value=round(float(valor) * 100, 2),
-                                             step=0.5, key=f"meta_{classe}") / 100.0
-        soma = sum(metas.values())
-        if abs(soma - 1.0) > 0.0005:
-            st.caption(f"As metas somam {_pct(soma, 2)}; o site ajusta proporcionalmente para fechar 100%.")
+    """As metas por classe vêm do quadro 🎯 Suas metas; aqui ficam só os ajustes do modelo."""
+    with st.expander("⚙️ Ajustar o modelo (opcional)"):
         criterio = st.radio("Como dividir o dinheiro **dentro** de cada classe", list(otimizacao.CRITERIOS),
                             format_func=lambda k: otimizacao.CRITERIOS[k], key="criterio")
         teto = st.slider("Máximo por ativo (% do patrimônio)", 2, 25, int(config.TETO_PADRAO * 100), step=1,
                          help="Vale para 'menor risco' e 'retorno ÷ risco'. A paridade de risco já espalha sozinha.") / 100.0
         anos = st.slider("Quantos anos de histórico o modelo olha", 1.0, 5.0, 3.0, step=0.5,
                          help="Só entram as semanas em que todos os ativos tinham cotação.")
-    return pd.Series(metas, dtype=float), criterio, teto, anos
+    return ctx.metas, criterio, teto, anos
 
 
 def passo_2_ideal(ctx: Contexto) -> Modelo | None:
     st.header("2️⃣ Como seria a carteira ideal")
+    if ctx.metas.empty:
+        st.info("🎯 Defina as suas metas por classe no quadro **Suas metas**, acima, para ver a carteira ideal e "
+                "o plano de aporte.")
+        return None
     metas, criterio, teto, anos = _ajustes(ctx)
     texto_criterio = {
         otimizacao.PARIDADE: "cada ativo contribui **igual para o risco** da classe: quem oscila menos (e anda menos "
@@ -472,7 +466,7 @@ def passo_3_aporte(ctx: Contexto, modelo: Modelo | None) -> None:
         "aproximando do ideal."
     )
     if modelo is None:
-        st.warning("Sem a carteira ideal (passo 2), não dá para montar o plano.")
+        st.warning("Sem a carteira ideal (passo 2), não dá para montar o plano. Defina as suas metas em 🎯 Suas metas.")
         return
     df = otimizacao.alocacao_ideal(ctx.carteira, modelo.ideal, modelo.metas.linhas_novas, modelo.dentro)
     c = ctx.carteira.set_index("ativo")

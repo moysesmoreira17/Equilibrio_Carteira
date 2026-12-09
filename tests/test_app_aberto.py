@@ -118,3 +118,28 @@ def test_carteira_do_extrato_com_classes_e_proventos():
     assert p.at["BOVA11", "classe"] == "Ação" and "PETR4" in p.index  # sem o F do fracionário
     assert p.at["SNAG11", "proventos"] == pytest.approx(8.0)
     assert len(c.proventos) == 3  # SNAG11, IVVB11 e BOVA11 terminam em 11 no gerador
+
+
+def test_sem_metas_os_passos_2_e_3_pedem_as_metas(fontes):
+    at = _app_com(_movimentacao(AMIGO_A)).run()
+    assert not at.exception
+    assert any("Defina as suas metas" in i.value for i in at.info)
+    assert not any("% depois" in d.value.columns for d in at.dataframe)
+
+
+def test_metas_com_classe_nova_dizem_o_que_comprar(fontes):
+    at = _app_com(_movimentacao(AMIGO_A))
+    at.session_state["metas_usuario"] = pd.Series({"Ação": 0.40, "FII": 0.40, "Exterior": 0.20})
+    at.session_state["novos_usuario"] = {"Exterior": ["IVVB11"]}
+    at.run()
+    assert not at.exception, at.exception
+    ideal = [d.value for d in at.dataframe if "O que fazer" in d.value.columns][0].set_index("Ativo")
+    assert ideal.at["IVVB11", "O que fazer"] == "🆕 Começar a comprar"
+    classes = [d.value for d in at.dataframe if "% ideal (meta)" in d.value.columns][0].set_index("Classe")
+    assert classes.at["Exterior", "% ideal (meta)"] == "20,0%"
+    assert any("% depois" in d.value.columns for d in at.dataframe)
+
+
+def test_codigos_digitados():
+    assert sessao.ler_codigos("ivvb11, knri11 PETR4F") == (["IVVB11", "KNRI11", "PETR4"], [])
+    assert sessao.ler_codigos("IVVB, 123") == ([], ["IVVB", "123"])

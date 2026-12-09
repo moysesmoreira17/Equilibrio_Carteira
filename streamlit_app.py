@@ -5,7 +5,7 @@ Nada é gravado: os dados ficam só na sessão de quem subiu (a aba do navegador
 import pandas as pd
 import streamlit as st
 
-from carteira import b3, pipeline, sessao, telas
+from carteira import b3, pipeline, posicoes, sessao, telas
 
 st.set_page_config(page_title="Carteira em Equilíbrio", page_icon="📒", layout="wide")
 
@@ -105,8 +105,59 @@ posicoes_usuario = usuario.posicoes.assign(classe=usuario.posicoes["ativo"].map(
 transacoes_usuario = usuario.transacoes.assign(
     classe=usuario.transacoes["ativo"].map(mapa).fillna(usuario.transacoes["classe"]))
 
+# ==========================================
+# METAS DO VISITANTE (obrigatórias para os passos 2 e 3)
+# ==========================================
+hoje_classe = (posicoes_usuario.assign(v=posicoes_usuario["quantidade"] * posicoes_usuario["preco_referencia"])
+               .groupby("classe")["v"].sum())
+hoje_classe = hoje_classe / hoje_classe.sum() if hoje_classe.sum() > 0 else hoje_classe
+metas_ok = "metas_usuario" in st.session_state
+with st.expander("🎯 Suas metas: quanto você quer em cada tipo de investimento", expanded=not metas_ok):
+    st.markdown(
+        "Coloque a **% do patrimônio** que você quer em cada classe, **inclusive as que ainda não tem** (por "
+        "exemplo, Exterior). Para uma classe nova, ou para começar a comprar um ativo que você ainda não tem, "
+        "escreva o código (ex.: **IVVB11** para Exterior, **KNRI11** para FII). Com isso o site diz o que comprar."
+    )
+    with st.form("form_metas"):
+        colunas = st.columns(len(TIPOS))
+        metas_digitadas, novos_digitados = {}, {}
+        for col, classe in zip(colunas, TIPOS):
+            atual = float(hoje_classe.get(classe, 0.0))
+            col.caption(f"Hoje: {atual * 100:.1f}%".replace(".", ","))
+            metas_digitadas[classe] = col.number_input(f"{classe} (%)", 0.0, 100.0, round(atual * 100, 1), 0.5,
+                                                       key=f"meta_{classe}")
+            if classe != "Renda Fixa":
+                novos_digitados[classe] = col.text_input("Ativos novos", key=f"novos_{classe}",
+                                                         placeholder="IVVB11" if classe == "Exterior" else "códigos")
+        confirmar = st.form_submit_button("✅ Confirmar metas", type="primary")
+    if confirmar:
+        soma = sum(metas_digitadas.values())
+        novos, invalidos = {}, []
+        for classe, texto in novos_digitados.items():
+            bons, ruins = sessao.ler_codigos(texto)
+            invalidos += ruins
+            if bons:
+                novos[classe] = bons
+        if abs(soma - 100.0) > 0.1:
+            st.error(f"As metas somam {soma:.1f}%. Ajuste para fechar 100%.".replace(".", ","))
+        elif invalidos:
+            st.error(f"Códigos que não reconheci: {', '.join(invalidos)}. Use o código da B3 (ex.: IVVB11).")
+        else:
+            st.session_state.metas_usuario = pd.Series({k: v / 100.0 for k, v in metas_digitadas.items() if v > 0})
+            st.session_state.novos_usuario = novos
+            st.session_state.pop("walk_forward", None)
+            st.rerun()
+    if metas_ok:
+        m = st.session_state.metas_usuario
+        st.caption("Metas em uso: " + " · ".join(f"{k} {v * 100:.1f}%".replace(".", ",") for k, v in m.items())
+                   + (" · Ativos novos: " + ", ".join(sum(st.session_state.novos_usuario.values(), []))
+                      if st.session_state.get("novos_usuario") else ""))
+
+metas = st.session_state.get("metas_usuario", pd.Series(dtype=float))
+novos = st.session_state.get("novos_usuario", {})
+posicoes_usuario = posicoes.incluir_ativos_novos(posicoes_usuario, novos)
 ctx, avisos = pipeline.montar_contexto(
-    posicoes_usuario, transacoes_usuario, pd.Series(dtype=float), origem="extrato da B3",
+    posicoes_usuario, transacoes_usuario, metas, origem="extrato da B3",
     proventos_exatos=usuario.proventos,
 )
 for aviso in avisos:

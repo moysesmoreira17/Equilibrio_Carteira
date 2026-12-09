@@ -12,7 +12,7 @@ from carteira import b3
 
 CHAVE_DADOS = "usuario"
 CHAVE_ASSINATURA = "assinatura_planilhas"
-PREFIXOS_DEPENDENTES = ("meta_", "criterio", "walk_forward", "editor_classes")
+PREFIXOS_DEPENDENTES = ("meta_", "metas_usuario", "novos_", "criterio", "walk_forward", "editor_classes")
 
 
 def limpar(estado: MutableMapping) -> None:
@@ -38,3 +38,16 @@ def carregar(estado: MutableMapping, movimentacao, posicao=None, nome_posicao: s
     estado[CHAVE_DADOS] = carteira
     estado[CHAVE_ASSINATURA] = assinatura
     return carteira
+
+
+def ler_codigos(texto: str) -> tuple[list[str], list[str]]:
+    """'ivvb11, knri11' → (['IVVB11', 'KNRI11'], inválidos)."""
+    import re
+    bons, ruins = [], []
+    for c in re.split(r"[,;\s]+", str(texto or "")):
+        c = c.strip().upper()
+        if not c:
+            continue
+        c = c[:-1] if re.fullmatch(r"[A-Z]{4}\d{1,2}F", c) else c
+        (bons if re.fullmatch(r"[A-Z]{4}\d{1,2}", c) else ruins).append(c)
+    return list(dict.fromkeys(bons)), ruins
