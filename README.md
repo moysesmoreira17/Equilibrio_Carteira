@@ -1,25 +1,52 @@
-# 🎈 Blank app template
+# 📒 Carteira em Equilíbrio
 
-A simple Streamlit app template for you to modify!
+**No ar:** https://carteira-equilibrio.streamlit.app
 
-[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://blank-app-template.streamlit.app/)
+Suba o extrato da **Área do Investidor da B3** e veja a sua carteira de um jeito diferente:
 
-### How to run it on your own machine
+1. **Sua carteira hoje**: patrimônio, preço médio, resultado de cada ativo; **quanto ela rendeu
+   de verdade** (taxa interna de retorno de todas as compras, vendas e proventos) contra os
+   mesmos aportes no CDI, no Ibovespa e no IFIX; **renda passiva** (proventos por mês,
+   dividend yield).
+2. **Como seria a carteira ideal**: as classes nas suas metas (começam iguais à divisão de
+   hoje) e, dentro de cada classe, a divisão que diminui o risco (paridade de risco, menor
+   risco ou retorno ÷ risco).
+3. **Onde aportar este mês**: quantas cotas comprar com o valor do aporte, sem vender nada.
 
-Prerequisite: install `uv` if you don't already have it.
+## Como usar
+
+1. Entre em investidor.b3.com.br, vá em **Extratos → Movimentação**, filtre desde a sua
+   primeira compra até hoje e baixe em **Excel**.
+2. Opcional: baixe também a **Posição** de hoje (mostra o Tesouro e outra renda fixa pelo
+   valor de hoje e confere as quantidades).
+3. Abra o site e suba os arquivos.
+
+## Privacidade
+
+Nada é gravado. A planilha fica só na sessão daquela aba do navegador (`st.session_state`):
+outra pessoa usando o site ao mesmo tempo não vê, e ao fechar a aba (ou apertar F5) tudo
+some. Ao subir uma planilha nova, tudo o que dependia da anterior é apagado
+(`carteira/sessao.py`). O cache compartilhado entre visitantes guarda só dados públicos:
+cotações (Yahoo), CDI (Banco Central), Ibovespa e IFIX.
+
+## Como a carteira é montada
+
+- `carteira/b3.py` lê a Movimentação e a Posição. Compras e vendas vêm de "Transferência -
+  Liquidação"; "Atualização" só soma cotas quando o ativo é novo na conta (nos outros casos
+  a B3 só informa o saldo); em conversões (ex.: BCFF11 → BTHF11) o custo passa para o código
+  novo. Bonificações entram sem custo, então o preço médio fica aproximado nesses casos.
+- O tipo de cada ativo é adivinhado pelo código (final 11 = FII, listas de Fiagros e ETFs) e
+  pode ser corrigido na página.
+- Cotações com erro do Yahoo são limpas antes de qualquer conta (`carteira/limpeza.py`).
+
+## Rodar no seu computador
 
 ```
-$ curl -LsSf https://astral.sh/uv/install.sh | sh
+pip install -r requirements.txt
+streamlit run streamlit_app.py
 ```
 
-1. Sync the dependencies
+Testes: `pip install -r requirements-dev.txt && pytest`.
 
-   ```
-   $ uv sync
-   ```
-
-2. Run the app
-
-   ```
-   $ uv run streamlit run streamlit_app.py
-   ```
+⚠️ Ferramenta de estudo. Os números saem de dados passados e de um modelo; não garantem
+resultados futuros e não são recomendação de investimento.
