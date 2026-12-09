@@ -28,12 +28,19 @@ def carregar_indices(inicio: str) -> dict[str, pd.Series]:
 
 
 def _inicio(transacoes: pd.DataFrame, hoje: pd.Timestamp) -> str:
-    """Começo do mês da primeira transação (ou 6 anos atrás), arredondado para o cache ser
-    reaproveitado por quem começou no mesmo mês."""
+    """3 anos antes da primeira transação (ou 6 anos atrás), no começo do mês, para o cache ser
+    reaproveitado por quem começou no mesmo mês. Os 3 anos antes da primeira compra deixam a
+    simulação "e se você tivesse seguido o site" usar o modelo desde o começo."""
     padrao = hoje - pd.DateOffset(years=config.ANOS_HISTORICO)
     primeira = transacoes["data"].min() if not transacoes.empty else padrao
-    inicio = min(padrao, primeira - pd.DateOffset(months=1))
+    inicio = min(padrao, primeira - pd.DateOffset(years=config.ANOS_ANTES_DA_PRIMEIRA_COMPRA))
     return inicio.replace(day=1).strftime("%Y-%m-%d")
+
+
+def _classes(transacoes: pd.DataFrame, posicoes_brutas: pd.DataFrame) -> pd.Series:
+    """Classe de cada ativo que você já teve (a das posições de hoje vale mais)."""
+    classes = transacoes.groupby("ativo")["classe"].last() if not transacoes.empty else pd.Series(dtype=object)
+    return pd.concat([classes, posicoes_brutas.set_index("ativo")["classe"]]).groupby(level=0).last()
 
 
 def montar_contexto(posicoes_brutas: pd.DataFrame, transacoes: pd.DataFrame, metas: pd.Series, *,
@@ -58,8 +65,9 @@ def montar_contexto(posicoes_brutas: pd.DataFrame, transacoes: pd.DataFrame, met
             indice, fechamento, removidos = limpeza.preparar(cot.fechamento[atuais], cot.proventos[atuais])
             conferencia = limpeza.conferir_com_compras(fechamento, transacoes, cot.desdobros, hoje - pd.DateOffset(years=3))
             por_cota, desdobros = cot.proventos, cot.desdobros
+            fechamento_todos, _ = limpeza.remover_picos(cot.fechamento)
         except dados.ErroFonteDados as erro:
-            indice = fechamento = por_cota = conferencia = vazio
+            indice = fechamento = por_cota = conferencia = fechamento_todos = vazio
             removidos = pd.Series(dtype=int)
             avisos.append(f"{erro}. Valores pelo preço de referência; carteira ideal e proventos indisponíveis.")
         try:
@@ -106,5 +114,6 @@ def montar_contexto(posicoes_brutas: pd.DataFrame, transacoes: pd.DataFrame, met
         cdi_anual=cdi_ano, removidos=removidos, conferencia=conferencia, metas=metas,
         proventos=proventos, fonte_proventos=fonte, sem_proventos=sem_proventos,
         por_cota=por_cota, comparacao=comparacao, hoje=hoje, origem=origem,
+        fechamento_todos=fechamento_todos, desdobros=desdobros, classes=_classes(transacoes, posicoes_brutas),
     )
     return ctx, avisos

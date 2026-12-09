@@ -24,6 +24,14 @@ Suba o extrato da **Área do Investidor da B3** e veja a sua carteira de um jeit
    confere as quantidades.
 4. Abra o site, suba os arquivos e preencha **🎯 Suas metas**.
 
+## E se você tivesse seguido o site?
+
+Depois do plano de aporte, o site refaz a sua história: a mesma quantia de dinheiro novo, mês a
+mês, numa carteira que em cada aporte recalculou a carteira ideal **só com o que se sabia
+naquele dia** (cotações anteriores, os ativos que você tinha e as suas metas por classe) e
+comprou o que faltava, sem vender. O gráfico compara patrimônio + proventos das duas, com
+rendimento ao ano, risco e maior queda. Fica de fora o Tesouro.
+
 ## Metas no link e plano em Excel
 
 - Ao confirmar as metas, elas vão para o endereço da página (ex.:

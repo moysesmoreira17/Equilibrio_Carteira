@@ -15,7 +15,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from carteira import config, otimizacao, posicoes, relatorio, rentabilidade
+from carteira import config, otimizacao, posicoes, relatorio, rentabilidade, simulacao
 
 AVISO_LEGAL = (
     "⚠️ Ferramenta de estudo. Os números saem de dados passados e de um modelo; não garantem resultados "
@@ -44,6 +44,9 @@ class Contexto:
     comparacao: rentabilidade.Comparacao | None
     hoje: pd.Timestamp
     origem: str = "extrato da B3"  # de onde vieram posições e preço médio
+    fechamento_todos: pd.DataFrame | None = None  # inclusive ativos já vendidos (para a simulação)
+    desdobros: pd.DataFrame | None = None
+    classes: pd.Series | None = None  # classe de cada ativo que você já teve
 
 
 @dataclass
@@ -526,6 +529,121 @@ def passo_3_aporte(ctx: Contexto, modelo: Modelo | None) -> None:
 
 
 # ==========================================
+# E SE VOCÊ TIVESSE SEGUIDO O SITE?
+# ==========================================
+def e_se(ctx: Contexto, modelo: Modelo | None) -> None:
+    st.header("🔁 E se você tivesse seguido o site desde o começo?")
+    if modelo is None or ctx.fechamento_todos is None or ctx.fechamento_todos.empty or ctx.transacoes.empty:
+        st.caption("Defina as suas metas (e tenha cotações disponíveis) para ver esta comparação.")
+        return
+    st.markdown(
+        "Duas carteiras recebem **exatamente o mesmo dinheiro novo, mês a mês**: a sua, como você fez, e uma que, "
+        "em cada mês em que você aportou, **recalculou a carteira ideal só com o que se sabia até aquele dia** "
+        "(cotações anteriores, os ativos que você tinha naquela data e as suas metas por classe) e **comprou o que "
+        "faltava, sem vender nada**. Assim dá para ver o que a recomendação de diminuir o risco e melhorar o "
+        "retorno teria feito com o seu dinheiro."
+    )
+    bolsa = ctx.metas[ctx.metas.index.isin(config.CLASSES_BOLSA)]
+    if bolsa.sum() <= 0:
+        st.caption("As suas metas não têm ações, FIIs, Fiagro nem exterior: não há o que simular.")
+        return
+    nomes = {k: f"Seguindo o site: {v.lower()}" for k, v in NOME_REGRA.items()}
+    escolhida = nomes[modelo.criterio]
+    teto = modelo.teto / float(bolsa.sum())
+    chave = (modelo.anos, round(teto, 6), tuple(sorted(ctx.metas.round(6).items())), len(ctx.transacoes))
+    salvo = st.session_state.get("simulacao")
+    if not salvo or salvo[0] != chave:
+        with st.spinner("Refazendo os seus aportes mês a mês..."):
+            try:
+                sim = simulacao.simular(ctx.transacoes, ctx.fechamento_todos, ctx.por_cota, ctx.desdobros,
+                                        ctx.classes, ctx.metas, nomes, modelo.anos, teto, ctx.hoje, ctx.proventos)
+            except ValueError as erro:
+                st.caption(str(erro))
+                return
+        st.session_state.simulacao = salvo = (chave, sim)
+    sim = salvo[1]
+    r = sim.resumo
+    voce, site = r.loc[simulacao.COMO_VOCE_FEZ], r.loc[escolhida]
+
+    dif = site["total"] - voce["total"]
+    st.info(
+        f"Com os mesmos aportes, **seguindo o site ({NOME_REGRA[modelo.criterio].lower()}) você teria "
+        f"{_brl(site['total'])}** (patrimônio + proventos recebidos), contra **{_brl(voce['total'])}** como você fez: "
+        f"{'**' + _brl(dif) + ' a mais**' if dif >= 0 else '**' + _brl(-dif) + ' a menos**'}. Rendimento de "
+        f"{_pct(site['tir'])} ao ano contra {_pct(voce['tir'])}; oscilação (risco) de {_pct(site['risco'])} ao ano "
+        f"contra {_pct(voce['risco'])}."
+    )
+    m = st.columns(4)
+    m[0].metric("Seguindo o site: total hoje", _brl(site["total"]), delta=f"{'+' if dif >= 0 else '−'}{_brl(abs(dif))} vs. você")
+    m[1].metric("Rendimento ao ano", _pct(site["tir"]), delta=_pp(site["tir"] - voce["tir"]) + " vs. você")
+    m[2].metric("Risco (oscilação ao ano)", _pct(site["risco"]), delta=_pp(site["risco"] - voce["risco"]) + " vs. você",
+                delta_color="inverse")
+    m[3].metric("Maior queda", _pct(site["maior_queda"]), delta=_pp(site["maior_queda"] - voce["maior_queda"]) + " vs. você")
+
+    fig = go.Figure()
+    cores = {simulacao.COMO_VOCE_FEZ: "#FFD700", escolhida: "#00FF7F"}
+    for nome in sim.total.columns:
+        if nome == simulacao.APLICADO:
+            fig.add_trace(go.Scatter(x=sim.total.index, y=sim.total[nome], name=nome,
+                                     line=dict(color="#888888", dash="dash", width=1.5)))
+        elif nome in cores:
+            fig.add_trace(go.Scatter(x=sim.total.index, y=sim.total[nome], name=nome, line=dict(color=cores[nome], width=2.5)))
+        else:
+            fig.add_trace(go.Scatter(x=sim.total.index, y=sim.total[nome], name=nome, visible="legendonly",
+                                     line=dict(width=1.5, dash="dot")))
+    fig.update_layout(template="plotly_dark", height=440, hovermode="x unified", yaxis_tickprefix="R$ ",
+                      title="Patrimônio + proventos recebidos, com os mesmos aportes",
+                      legend=dict(orientation="h", y=-0.15), margin=dict(l=0, r=0, t=40, b=0))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("Clique na legenda para mostrar os outros critérios do site.")
+
+    st.dataframe(pd.DataFrame({
+        "Patrimônio hoje": r["valor_hoje"].map(_brl),
+        "Proventos recebidos": r["proventos"].map(_brl),
+        "Total": r["total"].map(_brl),
+        "Rendimento ao ano (TIR)": r["tir"].map(_pct),
+        "Risco (oscilação ao ano)": r["risco"].map(_pct),
+        "Maior queda": r["maior_queda"].map(_pct),
+    }), width="stretch")
+    desde = sim.primeira_com_modelo.get(escolhida)
+    if pd.notna(desde) and desde > sim.inicio + pd.Timedelta(days=60):
+        parte = sim.risco_desde(desde).loc[[simulacao.COMO_VOCE_FEZ, escolhida]]
+        st.markdown(f"**Só a partir de {desde:%m/%Y}**, quando o modelo passou a ter 2 anos de cotações e a decidir "
+                    "(antes disso, o site seguia a divisão que você mesmo fazia dentro de cada classe):")
+        st.dataframe(pd.DataFrame({
+            "Rendimento ao ano": parte["retorno_anual"].map(_pct),
+            "Risco (oscilação ao ano)": parte["risco"].map(_pct),
+            "Maior queda": parte["maior_queda"].map(_pct),
+        }), width="stretch")
+        st.caption("Aqui o rendimento é o da cota (desconta a entrada e a saída de dinheiro), por isso não é igual à TIR.")
+    with st.expander("Como cada carteira estaria hoje (% de cada ativo)"):
+        pesos = sim.pesos_hoje.sort_values(escolhida, ascending=False)
+        st.dataframe(pesos.map(lambda v: "—" if v < 1e-4 else _pct(v)), width="stretch",
+                     height=min(38 + 35 * len(pesos), 600))
+        st.caption("A carteira que segue o site nunca vende: um ativo que você vendeu continua nela se ela já tinha "
+                   "comprado, e só deixa de receber aportes.")
+    revisoes = sim.revisoes_com_modelo[escolhida]
+    st.caption(
+        f"Desde {sim.inicio:%d/%m/%Y}, só a parte de ações, FIIs, Fiagro e ETFs (o Tesouro fica de fora das duas). "
+        f"O site recalculou e comprou em {sim.revisoes} meses; em {revisoes} deles já havia 2 anos de cotações para o "
+        "modelo, nos outros ele seguiu as suas metas por classe e, dentro da classe, a divisão que você mesmo fazia. "
+        "Num mês em que você tirou dinheiro (vendas maiores que compras), a carteira do site vende um pouco de tudo. "
+        "Compra frações de cota ao preço de fechamento, sem corretagem. Rendimento ao ano = TIR dos fluxos; risco e "
+        "maior queda descontam a entrada e a saída de dinheiro. "
+        + (f"Sem cotação no Yahoo (avaliados pelo custo enquanto você os teve): {', '.join(sim.sem_cotacao)}. "
+           if sim.sem_cotacao else "")
+        + "O passado não garante o futuro."
+    )
+    relatorio.registrar("E se seguisse o site", pd.DataFrame({
+        "Carteira": r.index, "Patrimônio hoje (R$)": r["valor_hoje"], "Proventos recebidos (R$)": r["proventos"],
+        "Total (R$)": r["total"], "% rendimento ao ano": r["tir"], "% risco ao ano": r["risco"],
+        "% maior queda": r["maior_queda"]}))
+    mensal = sim.total.resample("ME").last()
+    relatorio.registrar("E se, mês a mês", pd.DataFrame({"Mês": mensal.index.strftime("%m/%Y")}).join(
+        mensal.reset_index(drop=True).rename(columns=lambda c: f"{c} (R$)")))
+
+
+# ==========================================
 # DETALHES TÉCNICOS (recolhido)
 # ==========================================
 def detalhes_tecnicos(ctx: Contexto, modelo: Modelo | None) -> None:
@@ -676,6 +794,8 @@ def pagina(ctx: Contexto) -> None:
     modelo = passo_2_ideal(ctx)
     st.divider()
     passo_3_aporte(ctx, modelo)
+    st.divider()
+    e_se(ctx, modelo)
     st.divider()
     detalhes_tecnicos(ctx, modelo)
     st.caption(AVISO_LEGAL)

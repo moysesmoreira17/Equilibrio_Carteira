@@ -12,7 +12,7 @@ from carteira import b3
 
 CHAVE_DADOS = "usuario"
 CHAVE_ASSINATURA = "assinatura_planilhas"
-PREFIXOS_DEPENDENTES = ("meta_", "metas_usuario", "novos_", "criterio", "walk_forward", "editor_classes")
+PREFIXOS_DEPENDENTES = ("meta_", "metas_usuario", "novos_", "criterio", "walk_forward", "editor_classes", "simulacao")
 
 
 def limpar(estado: MutableMapping) -> None:
