@@ -24,6 +24,14 @@ Suba o extrato da **Área do Investidor da B3** e veja a sua carteira de um jeit
    confere as quantidades.
 4. Abra o site, suba os arquivos e preencha **🎯 Suas metas**.
 
+## Metas no link e plano em Excel
+
+- Ao confirmar as metas, elas vão para o endereço da página (ex.:
+  `?acao=30&fii=34.17&fiagro=5.83&rf=20&exterior=10&novos_exterior=IVVB11`). Salve nos
+  favoritos: na próxima visita, é só subir a planilha.
+- **📥 Baixar meu plano (Excel)**: resumo, carteira, rentabilidade, renda passiva, metas por
+  classe, carteira ideal e plano de aporte, com números (não texto) para mexer à vontade.
+
 ## Privacidade
 
 Nada é gravado. A planilha fica só na sessão daquela aba do navegador (`st.session_state`):

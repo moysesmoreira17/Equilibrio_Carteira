@@ -5,7 +5,7 @@ Nada é gravado: os dados ficam só na sessão de quem subiu (a aba do navegador
 import pandas as pd
 import streamlit as st
 
-from carteira import b3, pipeline, posicoes, sessao, telas
+from carteira import b3, link, pipeline, posicoes, relatorio, sessao, telas
 
 st.set_page_config(page_title="Carteira em Equilíbrio", page_icon="📒", layout="wide")
 
@@ -111,6 +111,9 @@ transacoes_usuario = usuario.transacoes.assign(
 hoje_classe = (posicoes_usuario.assign(v=posicoes_usuario["quantidade"] * posicoes_usuario["preco_referencia"])
                .groupby("classe")["v"].sum())
 hoje_classe = hoje_classe / hoje_classe.sum() if hoje_classe.sum() > 0 else hoje_classe
+do_link = link.ler(st.query_params)
+if do_link is not None and "metas_usuario" not in st.session_state:
+    st.session_state.metas_usuario, st.session_state.novos_usuario = do_link
 metas_ok = "metas_usuario" in st.session_state
 with st.expander("🎯 Suas metas: quanto você quer em cada tipo de investimento", expanded=not metas_ok):
     st.markdown(
@@ -124,10 +127,12 @@ with st.expander("🎯 Suas metas: quanto você quer em cada tipo de investiment
         for col, classe in zip(colunas, TIPOS):
             atual = float(hoje_classe.get(classe, 0.0))
             col.caption(f"Hoje: {atual * 100:.1f}%".replace(".", ","))
-            metas_digitadas[classe] = col.number_input(f"{classe} (%)", 0.0, 100.0, round(atual * 100, 1), 0.5,
+            inicial = float(st.session_state.metas_usuario.get(classe, 0.0)) if metas_ok else atual
+            metas_digitadas[classe] = col.number_input(f"{classe} (%)", 0.0, 100.0, round(inicial * 100, 2), 0.5,
                                                        key=f"meta_{classe}")
             if classe != "Renda Fixa":
-                novos_digitados[classe] = col.text_input("Ativos novos", key=f"novos_{classe}",
+                ja = ", ".join(st.session_state.get("novos_usuario", {}).get(classe, [])) if metas_ok else ""
+                novos_digitados[classe] = col.text_input("Ativos novos", value=ja, key=f"novos_{classe}",
                                                          placeholder="IVVB11" if classe == "Exterior" else "códigos")
         confirmar = st.form_submit_button("✅ Confirmar metas", type="primary")
     if confirmar:
@@ -146,12 +151,15 @@ with st.expander("🎯 Suas metas: quanto você quer em cada tipo de investiment
             st.session_state.metas_usuario = pd.Series({k: v / 100.0 for k, v in metas_digitadas.items() if v > 0})
             st.session_state.novos_usuario = novos
             st.session_state.pop("walk_forward", None)
+            st.query_params.from_dict(link.montar(st.session_state.metas_usuario, novos))
             st.rerun()
     if metas_ok:
         m = st.session_state.metas_usuario
         st.caption("Metas em uso: " + " · ".join(f"{k} {v * 100:.1f}%".replace(".", ",") for k, v in m.items())
                    + (" · Ativos novos: " + ", ".join(sum(st.session_state.novos_usuario.values(), []))
                       if st.session_state.get("novos_usuario") else ""))
+        st.caption("🔖 **Salve o endereço desta página nos favoritos:** as suas metas ficam no link, e na próxima "
+                   "visita é só subir a planilha. (Elas ficam só no link, que é seu; o site não grava nada.)")
 
 metas = st.session_state.get("metas_usuario", pd.Series(dtype=float))
 novos = st.session_state.get("novos_usuario", {})
@@ -163,3 +171,22 @@ ctx, avisos = pipeline.montar_contexto(
 for aviso in avisos:
     st.warning(f"⚠️ {aviso}")
 telas.pagina(ctx)
+
+# ==========================================
+# BAIXAR MEU PLANO
+# ==========================================
+abas = relatorio.tabelas()
+if abas:
+    resumo = pd.DataFrame({
+        "Item": ["Data", "Metas", "Ativos novos", "Aviso"],
+        "Valor": [ctx.hoje.strftime("%d/%m/%Y"),
+                  " · ".join(f"{k} {v * 100:.1f}%" for k, v in metas.items()) or "não definidas",
+                  ", ".join(sum(novos.values(), [])) or "—",
+                  "Ferramenta de estudo; não é recomendação de investimento."],
+    })
+    arquivo = relatorio.excel({"Resumo": resumo, **abas})
+    nome = f"meu-plano-{ctx.hoje:%Y-%m-%d}.xlsx"
+    st.download_button("📥 Baixar meu plano (Excel)", arquivo, nome, width="stretch", key="baixar_plano_fim",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    st.sidebar.download_button("📥 Baixar meu plano (Excel)", arquivo, nome, key="baixar_plano_lado",
+                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

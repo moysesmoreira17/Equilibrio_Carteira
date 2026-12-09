@@ -15,7 +15,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from carteira import config, otimizacao, posicoes, rentabilidade
+from carteira import config, otimizacao, posicoes, relatorio, rentabilidade
 
 AVISO_LEGAL = (
     "⚠️ Ferramenta de estudo. Os números saem de dados passados e de um modelo; não garantem resultados "
@@ -177,6 +177,11 @@ def passo_1_carteira(ctx: Contexto) -> None:
         )
 
     ordem = c.sort_values("valor_atual", ascending=False)
+    relatorio.registrar("Carteira hoje", pd.DataFrame({
+        "Ativo": ordem["ativo"], "Tipo": ordem["classe"], "Quantidade": ordem["quantidade"],
+        "Preço médio (R$)": ordem["preco_medio"], "Preço hoje (R$)": ordem["preco_atual"],
+        "Valor hoje (R$)": ordem["valor_atual"], "% da carteira": ordem["peso"],
+        "% resultado (com proventos)": ordem["retorno_total"]}))
     st.markdown("##### Seus ativos")
     st.dataframe(pd.DataFrame({
         "Ativo": ordem["ativo"],
@@ -213,6 +218,8 @@ def _rentabilidade_real(ctx: Contexto) -> None:
         "É diferente do *Resultado* acima, que olha só o preço médio dos ativos que você tem hoje."
     )
     t = cmp.tabela
+    relatorio.registrar("Rentabilidade", pd.DataFrame({
+        "Referência": t.index, "Valor hoje (R$)": t["valor_hoje"], "% rendimento ao ano": t["tir"]}))
     sua = t.loc["Sua carteira"]
     colunas = st.columns(len(t))
     for col, (nome, linha) in zip(colunas, t.iterrows()):
@@ -267,6 +274,9 @@ def _renda_passiva(ctx: Contexto) -> None:
         st.plotly_chart(fig, width="stretch")
     tabela = renda.dropna(subset=["renda_12m"])
     tabela = tabela[tabela["valor_atual"] > 0].sort_values("renda_12m", ascending=False)
+    relatorio.registrar("Renda passiva", pd.DataFrame({
+        "Ativo": tabela.index, "Tipo": tabela["classe"], "Proventos por cota 12 meses (R$)": tabela["provento_12m_por_cota"],
+        "% dividend yield": tabela["dy_12m"], "Renda por ano (R$)": tabela["renda_12m"]}))
     st.dataframe(pd.DataFrame({
         "Ativo": tabela.index,
         "Tipo": tabela["classe"],
@@ -371,6 +381,10 @@ def passo_2_ideal(ctx: Contexto) -> Modelo | None:
     st.markdown("##### Por classe")
     g = df.groupby("classe")[["peso_atual", "valor_atual", "peso_ideal", "valor_ideal"]].sum()
     g = g.reindex([k for k in metas.index if k in g.index] + [k for k in g.index if k not in metas.index])
+    relatorio.registrar("Metas por classe", pd.DataFrame({
+        "Classe": g.index, "% hoje": g["peso_atual"], "Valor hoje (R$)": g["valor_atual"],
+        "% meta": g["peso_ideal"], "Valor na meta (R$)": g["valor_ideal"],
+        "Diferença (R$)": g["valor_ideal"] - g["valor_atual"]}))
     st.dataframe(pd.DataFrame({
         "Classe": [ROTULO_CLASSE.get(k, k) for k in g.index],
         "% hoje": g["peso_atual"].map(_pct), "Valor hoje": g["valor_atual"].map(_brl),
@@ -408,6 +422,12 @@ def passo_2_ideal(ctx: Contexto) -> Modelo | None:
         )
 
     st.markdown("##### Cada ativo: quanto você tem e quanto seria o ideal")
+    relatorio.registrar("Carteira ideal", pd.DataFrame({
+        "Ativo": df.index, "Tipo": df["classe"], "% hoje": df["peso_atual"], "% ideal": df["peso_ideal"],
+        "Valor hoje (R$)": df["valor_atual"], "Valor ideal (R$)": df["valor_ideal"],
+        "Falta (+) ou sobra (−) (R$)": df["diferenca_rs"],
+        "O que fazer": [_o_que_fazer(sem, d, h) for sem, d, h in zip(df["sem_ativo"], df["diferenca_pp"], df["peso_atual"])],
+    }))
     st.dataframe(pd.DataFrame({
         "Ativo": df.index,
         "Tipo": df["classe"],
@@ -451,7 +471,7 @@ def _o_que_fazer(sem_ativo: bool, diferenca: float, peso_hoje: float = 1.0) -> s
 # ==========================================
 def _quanto_comprar(linha) -> str:
     if linha["sem_preco"]:
-        return "valor em R$ (escolha o ativo)"
+        return "valor em R$ (escolha o ativo)" if "(a definir)" in str(linha.name) else "valor em R$ (sem cotação agora)"
     if linha["classe"] == "Renda Fixa":
         return f"{_num(linha['cotas'], 2)} título"
     return f"{int(round(linha['cotas']))} cota" + ("s" if round(linha["cotas"]) != 1 else "")
@@ -488,6 +508,12 @@ def passo_3_aporte(ctx: Contexto, modelo: Modelo | None) -> None:
         "% ideal": comprar["peso_alvo"].map(_pct),
     }), width="stretch", hide_index=True)
     m = st.columns(3)
+    relatorio.registrar(f"Plano de aporte", pd.concat([pd.DataFrame({
+        "Ativo": comprar.index, "Comprar": comprar.apply(_quanto_comprar, axis=1), "Preço (R$)": comprar["preco"],
+        "Total (R$)": comprar["comprar_rs"], "% hoje": comprar["peso_atual"], "% depois": comprar["peso_depois"],
+        "% ideal": comprar["peso_alvo"]}), pd.DataFrame({
+        "Ativo": ["Aporte", "Sobra (guarde para o próximo)"], "Comprar": ["", ""], "Preço (R$)": [None, None],
+        "Total (R$)": [aporte, sobra]})], ignore_index=True))
     m[0].metric("Total das compras", _brl(float(comprar["comprar_rs"].sum())))
     m[1].metric("Sobra", _brl(sobra), help="O que não dá para usar em cotas inteiras. Fica para o próximo aporte.")
     m[2].metric("Itens comprados", len(comprar))
@@ -610,6 +636,7 @@ def detalhes_tecnicos(ctx: Contexto, modelo: Modelo | None) -> None:
 
 
 def pagina(ctx: Contexto) -> None:
+    relatorio.comecar()
     cabecalho()
     passo_1_carteira(ctx)
     st.divider()

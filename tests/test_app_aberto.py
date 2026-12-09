@@ -143,3 +143,31 @@ def test_metas_com_classe_nova_dizem_o_que_comprar(fontes):
 def test_codigos_digitados():
     assert sessao.ler_codigos("ivvb11, knri11 PETR4F") == (["IVVB11", "KNRI11", "PETR4"], [])
     assert sessao.ler_codigos("IVVB, 123") == ([], ["IVVB", "123"])
+
+
+def test_metas_no_link_ida_e_volta():
+    from carteira import link
+    metas = pd.Series({"Ação": 0.30, "FII": 0.3417, "Fiagro": 0.0583, "Renda Fixa": 0.20, "Exterior": 0.10})
+    params = link.montar(metas, {"Exterior": ["IVVB11"]})
+    assert params["fii"] == "34.17" and params["novos_exterior"] == "IVVB11"
+    lidas, novos = link.ler(params)
+    assert lidas.round(4).to_dict() == metas.round(4).to_dict() and novos == {"Exterior": ["IVVB11"]}
+    assert link.ler({"acao": "50", "fii": "20"}) is None  # não soma 100%
+
+
+def test_link_com_metas_aplica_sozinho_e_gera_o_excel(fontes):
+    from openpyxl import load_workbook
+    from carteira import relatorio
+    at = _app_com(_movimentacao(AMIGO_A))
+    at.query_params["acao"] = "40"
+    at.query_params["fii"] = "40"
+    at.query_params["exterior"] = "20"
+    at.query_params["novos_exterior"] = "IVVB11"
+    at.run()
+    assert not at.exception, at.exception
+    assert any("% depois" in d.value.columns for d in at.dataframe)  # metas do link valeram
+    abas = at.session_state["_relatorio"]
+    assert {"Carteira hoje", "Rentabilidade", "Metas por classe", "Carteira ideal", "Plano de aporte"} <= set(abas)
+    wb = load_workbook(io.BytesIO(relatorio.excel(abas)))
+    assert wb["Metas por classe"]["B2"].number_format == "0.0%"
+    assert "IVVB11" in set(abas["Carteira ideal"]["Ativo"])
