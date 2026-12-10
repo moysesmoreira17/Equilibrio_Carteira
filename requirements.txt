@@ -1,9 +1,9 @@
 # Versões fixas (as mesmas do terminal OEM). Testado em Python 3.11+.
-streamlit==1.67.0
-pandas==3.1.1
-numpy==2.4.6
+streamlit==1.68.0
+pandas==3.1.2
+numpy==2.5.5
 scipy==1.18.1
-plotly==7.1.0
+plotly==7.2.0
 yfinance==1.8.0
 requests==2.34.2
 openpyxl==3.1.5
