@@ -61,6 +61,12 @@ def montar_contexto(posicoes_brutas: pd.DataFrame, transacoes: pd.DataFrame, met
             if not todos_bolsa:
                 raise dados.ErroFonteDados("Nenhum ativo de bolsa para cotar")
             cot = carregar_cotacoes(tuple(sorted(todos_bolsa)), inicio)
+            f_, p_, d_, corrigidos = limpeza.corrigir_desdobros_esquecidos(
+                cot.fechamento, cot.proventos, cot.desdobros, rentabilidade.eventos_de_desdobro(transacoes))
+            if corrigidos:
+                cot = dados.Cotacoes(f_, p_, d_)
+                avisos.append(f"Cotações do Yahoo sem o desdobro corrigido (o site corrigiu com o seu extrato): "
+                              f"{', '.join(sorted(set(corrigidos)))}.")
             atuais = [a for a in ativos_bolsa if a in cot.fechamento.columns]
             indice, fechamento, removidos = limpeza.preparar(cot.fechamento[atuais], cot.proventos[atuais])
             conferencia = limpeza.conferir_com_compras(fechamento, transacoes, cot.desdobros, hoje - pd.DateOffset(years=3))

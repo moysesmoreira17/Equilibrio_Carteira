@@ -125,3 +125,44 @@ def preparar(fechamento: pd.DataFrame, proventos: pd.DataFrame | None) -> tuple[
     """(índice de retorno total, fechamento sem os pregões errados, pregões removidos por ativo)."""
     limpo, removidos = remover_picos(fechamento)
     return indice_retorno_total(limpo, proventos), limpo, removidos
+
+
+def corrigir_desdobros_esquecidos(fechamento: pd.DataFrame, proventos: pd.DataFrame | None,
+                                  desdobros: pd.DataFrame | None, eventos: pd.DataFrame,
+                                  folga: float = 1.25) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, list[str]]:
+    """O Yahoo às vezes guarda o preço de um ativo sem corrigir um desdobro (ex.: XPSF11 em 2022):
+    o fechamento cai 10 vezes de um dia para o outro. Com os desdobros do extrato da B3
+    (`eventos`: ativo, data, razão), procura essa queda perto da data e, se ela bater com a
+    razão, divide os preços e proventos anteriores por ela e registra o desdobro. Devolve
+    (fechamento, proventos, desdobros, ativos corrigidos)."""
+    fech = fechamento.copy()
+    prov = proventos.copy() if proventos is not None else None
+    desd = desdobros.copy() if desdobros is not None else None
+    corrigidos = []
+    for _, ev in eventos.iterrows():
+        a, data, razao = ev["ativo"], pd.Timestamp(ev["data"]), float(ev["razao"])
+        if a not in fech.columns or abs(np.log(razao)) < np.log(1.2):
+            continue
+        serie = fech[a].dropna()
+        perto = serie[(serie.index >= data - pd.Timedelta(days=15)) & (serie.index <= data + pd.Timedelta(days=7))]
+        if len(perto) < 2:
+            continue
+        antes = serie.shift(1).reindex(perto.index)
+        salto = np.log(antes / perto).dropna()
+        if salto.empty:
+            continue
+        dia = (salto - np.log(razao)).abs().idxmin()
+        if abs(salto[dia] - np.log(razao)) > np.log(folga):
+            continue  # o preço já estava corrigido
+        fech.loc[fech.index < dia, a] = fech.loc[fech.index < dia, a] / razao
+        if prov is not None and a in prov.columns:
+            prov.loc[prov.index < dia, a] = prov.loc[prov.index < dia, a] / razao
+        if desd is not None:
+            if a not in desd.columns:
+                desd[a] = 0.0
+            if dia not in desd.index:
+                desd.loc[dia] = 0.0
+                desd = desd.sort_index()
+            desd.loc[dia, a] = razao
+        corrigidos.append(a)
+    return fech, prov, desd, corrigidos

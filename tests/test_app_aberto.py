@@ -170,7 +170,7 @@ def test_link_com_metas_aplica_sozinho_e_gera_o_excel(fontes):
     assert {"Carteira hoje", "Rentabilidade", "Metas por classe", "Carteira ideal", "Plano de aporte",
             "Modelos comparados"} <= set(abas)
     assert any("O que cada carteira tira" in m.value for m in at.markdown)
-    assert any("E se você tivesse seguido o site" in h.value for h in at.header)
+    assert any("nas recompras, você tivesse seguido o site" in h.value for h in at.header)
     assert any("seguindo o site" in i.value for i in at.info)
     assert {"E se seguisse o site", "E se, mês a mês"} <= set(abas)
     wb = load_workbook(io.BytesIO(relatorio.excel(abas)))

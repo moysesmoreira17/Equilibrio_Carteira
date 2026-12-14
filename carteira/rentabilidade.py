@@ -31,6 +31,23 @@ ENTRADAS_DE_CAIXA = ("venda", "leilão de fração", "resgate", "amortização")
 TIPO_PROVENTO = "provento"
 
 
+EVENTOS_DE_COTAS = ("desdobro", "bonificação em ativos", "grupamento")
+
+
+def eventos_de_desdobro(transacoes: pd.DataFrame) -> pd.DataFrame:
+    """Desdobros, bonificações e grupamentos do extrato, com a razão (cotas depois ÷ antes)."""
+    linhas = []
+    t = transacoes[transacoes["tipo"].isin(SINAL_QUANTIDADE)].sort_values("data", kind="stable")
+    for ativo, grupo in t.groupby("ativo"):
+        qtd = 0.0
+        for _, x in grupo.iterrows():
+            novo = max(qtd + SINAL_QUANTIDADE[x["tipo"]] * float(x["quantidade"]), 0.0)
+            if x["tipo"] in EVENTOS_DE_COTAS and qtd > 0 and novo > 0:
+                linhas.append({"ativo": ativo, "data": x["data"], "razao": novo / qtd})
+            qtd = novo
+    return pd.DataFrame(linhas, columns=["ativo", "data", "razao"])
+
+
 # ==========================================
 # QUANTIDADES E PROVENTOS POR DATA
 # ==========================================

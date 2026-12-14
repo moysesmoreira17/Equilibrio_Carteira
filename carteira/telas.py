@@ -532,16 +532,18 @@ def passo_3_aporte(ctx: Contexto, modelo: Modelo | None) -> None:
 # E SE VOCÊ TIVESSE SEGUIDO O SITE?
 # ==========================================
 def e_se(ctx: Contexto, modelo: Modelo | None) -> None:
-    st.header("🔁 E se você tivesse seguido o site desde o começo?")
+    st.header("🔁 E se, nas recompras, você tivesse seguido o site?")
     if modelo is None or ctx.fechamento_todos is None or ctx.fechamento_todos.empty or ctx.transacoes.empty:
         st.caption("Defina as suas metas (e tenha cotações disponíveis) para ver esta comparação.")
         return
     st.markdown(
-        "Duas carteiras recebem **exatamente o mesmo dinheiro novo, mês a mês**: a sua, como você fez, e uma que, "
-        "em cada mês em que você aportou, **recalculou a carteira ideal só com o que se sabia até aquele dia** "
-        "(cotações anteriores, os ativos que você tinha naquela data e as suas metas por classe) e **comprou o que "
-        "faltava, sem vender nada**. Assim dá para ver o que a recomendação de diminuir o risco e melhorar o "
-        "retorno teria feito com o seu dinheiro."
+        "A sua carteira é comparada com uma **cópia dela em que só muda o dinheiro das recompras**:\n"
+        "- **Ativo novo** (que você não tinha naquele dia): a cópia compra igual. Entrar com um ativo é decisão sua.\n"
+        "- **Recompra** de um ativo que você já tinha: o dinheiro vai para o que o site recomendaria **naquele dia**, "
+        "calculado só com o que se sabia até ali (cotações anteriores, os ativos que você tinha e as suas metas por "
+        "classe), comprando o que falta, sem vender nada.\n"
+        "- **Vendas, conversões, desdobros e proventos**: iguais aos seus, na proporção do que a cópia tem de cada "
+        "ativo (se você vendeu metade de um ativo, ela vende metade do dela)."
     )
     bolsa = ctx.metas[ctx.metas.index.isin(config.CLASSES_BOLSA)]
     if bolsa.sum() <= 0:
@@ -553,10 +555,10 @@ def e_se(ctx: Contexto, modelo: Modelo | None) -> None:
     chave = (modelo.anos, round(teto, 6), tuple(sorted(ctx.metas.round(6).items())), len(ctx.transacoes))
     salvo = st.session_state.get("simulacao")
     if not salvo or salvo[0] != chave:
-        with st.spinner("Refazendo os seus aportes mês a mês..."):
+        with st.spinner("Refazendo as suas recompras uma a uma..."):
             try:
-                sim = simulacao.simular(ctx.transacoes, ctx.fechamento_todos, ctx.por_cota, ctx.desdobros,
-                                        ctx.classes, ctx.metas, nomes, modelo.anos, teto, ctx.hoje, ctx.proventos)
+                sim = simulacao.simular(ctx.transacoes, ctx.fechamento_todos, ctx.por_cota, ctx.classes, ctx.metas,
+                                        nomes, modelo.anos, teto, ctx.hoje, ctx.proventos)
             except ValueError as erro:
                 st.caption(str(erro))
                 return
@@ -567,8 +569,9 @@ def e_se(ctx: Contexto, modelo: Modelo | None) -> None:
 
     dif = site["total"] - voce["total"]
     st.info(
-        f"Com os mesmos aportes, **seguindo o site ({NOME_REGRA[modelo.criterio].lower()}) você teria "
-        f"{_brl(site['total'])}** (patrimônio + proventos recebidos), contra **{_brl(voce['total'])}** como você fez: "
+        f"Com as mesmas compras e vendas, **seguindo o site nas recompras ({NOME_REGRA[modelo.criterio].lower()}) "
+        f"você teria {_brl(site['total'])}** (patrimônio + proventos + vendas recebidos), contra "
+        f"**{_brl(voce['total'])}** como você fez: "
         f"{'**' + _brl(dif) + ' a mais**' if dif >= 0 else '**' + _brl(-dif) + ' a menos**'}. Rendimento de "
         f"{_pct(site['tir'])} ao ano contra {_pct(voce['tir'])}; oscilação (risco) de {_pct(site['risco'])} ao ano "
         f"contra {_pct(voce['risco'])}."
@@ -592,7 +595,7 @@ def e_se(ctx: Contexto, modelo: Modelo | None) -> None:
             fig.add_trace(go.Scatter(x=sim.total.index, y=sim.total[nome], name=nome, visible="legendonly",
                                      line=dict(width=1.5, dash="dot")))
     fig.update_layout(template="plotly_dark", height=440, hovermode="x unified", yaxis_tickprefix="R$ ",
-                      title="Patrimônio + proventos recebidos, com os mesmos aportes",
+                      title="Patrimônio + proventos + vendas recebidos",
                       legend=dict(orientation="h", y=-0.15), margin=dict(l=0, r=0, t=40, b=0))
     st.plotly_chart(fig, width="stretch")
     st.caption("Clique na legenda para mostrar os outros critérios do site.")
@@ -600,6 +603,7 @@ def e_se(ctx: Contexto, modelo: Modelo | None) -> None:
     st.dataframe(pd.DataFrame({
         "Patrimônio hoje": r["valor_hoje"].map(_brl),
         "Proventos recebidos": r["proventos"].map(_brl),
+        "Vendas recebidas": r["vendas"].map(_brl),
         "Total": r["total"].map(_brl),
         "Rendimento ao ano (TIR)": r["tir"].map(_pct),
         "Risco (oscilação ao ano)": r["risco"].map(_pct),
@@ -609,35 +613,53 @@ def e_se(ctx: Contexto, modelo: Modelo | None) -> None:
     if pd.notna(desde) and desde > sim.inicio + pd.Timedelta(days=60):
         parte = sim.risco_desde(desde).loc[[simulacao.COMO_VOCE_FEZ, escolhida]]
         st.markdown(f"**Só a partir de {desde:%m/%Y}**, quando o modelo passou a ter 2 anos de cotações e a decidir "
-                    "(antes disso, o site seguia a divisão que você mesmo fazia dentro de cada classe):")
+                    "(antes disso, o site seguia a divisão que a carteira já tinha dentro de cada classe):")
         st.dataframe(pd.DataFrame({
             "Rendimento ao ano": parte["retorno_anual"].map(_pct),
             "Risco (oscilação ao ano)": parte["risco"].map(_pct),
             "Maior queda": parte["maior_queda"].map(_pct),
         }), width="stretch")
         st.caption("Aqui o rendimento é o da cota (desconta a entrada e a saída de dinheiro), por isso não é igual à TIR.")
+    trocas = sim.trocas[escolhida]
+    if not trocas.empty:
+        with st.expander(f"🔀 Suas {len(trocas)} recompras × o que o site compraria naquele dia", expanded=True):
+            def _lista(d: dict, maximo: int = 6) -> str:
+                itens = sorted(d.items(), key=lambda kv: -kv[1])
+                texto = ", ".join(f"{a} {_brl(v)}" for a, v in itens[:maximo])
+                return texto + (f" e mais {len(itens) - maximo}" if len(itens) > maximo else "")
+            tabela = trocas.iloc[::-1]
+            st.dataframe(pd.DataFrame({
+                "Data": tabela["data"].dt.strftime("%d/%m/%Y"),
+                "Valor": tabela["valor"].map(_brl),
+                "Você recomprou": tabela["voce"].map(_lista),
+                "O site compraria": tabela["site"].map(_lista),
+            }), width="stretch", hide_index=True, height=min(38 + 35 * len(tabela), 420))
+            st.caption("Mais recentes primeiro. Compras de ativos novos não aparecem aqui: nelas a cópia fez igual a "
+                       "você. O site compra frações de cota; numa compra de verdade, arredonde para cotas inteiras.")
+            relatorio.registrar("Recompras x site", pd.DataFrame({
+                "Data": trocas["data"].dt.strftime("%d/%m/%Y"), "Valor (R$)": trocas["valor"],
+                "Você recomprou": trocas["voce"].map(lambda d: _lista(d, 99)),
+                "O site compraria": trocas["site"].map(lambda d: _lista(d, 99))}))
     with st.expander("Como cada carteira estaria hoje (% de cada ativo)"):
         pesos = sim.pesos_hoje.sort_values(escolhida, ascending=False)
         st.dataframe(pesos.map(lambda v: "—" if v < 1e-4 else _pct(v)), width="stretch",
                      height=min(38 + 35 * len(pesos), 600))
-        st.caption("A carteira que segue o site nunca vende: um ativo que você vendeu continua nela se ela já tinha "
-                   "comprado, e só deixa de receber aportes.")
     revisoes = sim.revisoes_com_modelo[escolhida]
     st.caption(
         f"Desde {sim.inicio:%d/%m/%Y}, só a parte de ações, FIIs, Fiagro e ETFs (o Tesouro fica de fora das duas). "
-        f"O site recalculou e comprou em {sim.revisoes} meses; em {revisoes} deles já havia 2 anos de cotações para o "
-        "modelo, nos outros ele seguiu as suas metas por classe e, dentro da classe, a divisão que você mesmo fazia. "
-        "Num mês em que você tirou dinheiro (vendas maiores que compras), a carteira do site vende um pouco de tudo. "
-        "Compra frações de cota ao preço de fechamento, sem corretagem. Rendimento ao ano = TIR dos fluxos; risco e "
-        "maior queda descontam a entrada e a saída de dinheiro. "
-        + (f"Sem cotação no Yahoo (avaliados pelo custo enquanto você os teve): {', '.join(sim.sem_cotacao)}. "
-           if sim.sem_cotacao else "")
+        f"Você fez recompras em {sim.revisoes} dias; em {revisoes} deles já havia 2 anos de cotações para o modelo, nos "
+        "outros o site seguiu as suas metas por classe e, dentro da classe, a divisão que a carteira já tinha. "
+        "As duas carteiras são avaliadas do mesmo jeito: cada compra pelo valor pago, e depois pelo fechamento de cada "
+        "dia. Rendimento ao ano = TIR das compras, vendas e proventos; risco e maior queda descontam a entrada e a "
+        "saída de dinheiro. "
+        + (f"Sem cotação no Yahoo (avaliados pelo custo enquanto você os teve; nas recompras deles, a cópia fez igual "
+           f"a você): {', '.join(sim.sem_cotacao)}. " if sim.sem_cotacao else "")
         + "O passado não garante o futuro."
     )
     relatorio.registrar("E se seguisse o site", pd.DataFrame({
         "Carteira": r.index, "Patrimônio hoje (R$)": r["valor_hoje"], "Proventos recebidos (R$)": r["proventos"],
-        "Total (R$)": r["total"], "% rendimento ao ano": r["tir"], "% risco ao ano": r["risco"],
-        "% maior queda": r["maior_queda"]}))
+        "Vendas recebidas (R$)": r["vendas"], "Total (R$)": r["total"], "% rendimento ao ano": r["tir"],
+        "% risco ao ano": r["risco"], "% maior queda": r["maior_queda"]}))
     mensal = sim.total.resample("ME").last()
     relatorio.registrar("E se, mês a mês", pd.DataFrame({"Mês": mensal.index.strftime("%m/%Y")}).join(
         mensal.reset_index(drop=True).rename(columns=lambda c: f"{c} (R$)")))

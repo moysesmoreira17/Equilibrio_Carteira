@@ -24,13 +24,17 @@ Suba o extrato da **Área do Investidor da B3** e veja a sua carteira de um jeit
    confere as quantidades.
 4. Abra o site, suba os arquivos e preencha **🎯 Suas metas**.
 
-## E se você tivesse seguido o site?
+## E se, nas recompras, você tivesse seguido o site?
 
-Depois do plano de aporte, o site refaz a sua história: a mesma quantia de dinheiro novo, mês a
-mês, numa carteira que em cada aporte recalculou a carteira ideal **só com o que se sabia
-naquele dia** (cotações anteriores, os ativos que você tinha e as suas metas por classe) e
-comprou o que faltava, sem vender. O gráfico compara patrimônio + proventos das duas, com
-rendimento ao ano, risco e maior queda. Fica de fora o Tesouro.
+Depois do plano de aporte, o site compara a sua carteira com uma cópia dela em que só muda o
+dinheiro das **recompras**: comprar um ativo novo fica igual (é decisão sua); recomprar um ativo
+que você já tinha vira a compra que o site recomendaria naquele dia, calculada só com o que se
+sabia até ali. Vendas, conversões, desdobros e proventos seguem os seus, na proporção. Mostra o
+gráfico, TIR, risco, maior queda e a lista de cada recompra × o que o site compraria. Fica de
+fora o Tesouro.
+
+Se o Yahoo guardar o preço de um ativo sem corrigir um desdobro, o site corrige com os
+desdobros do seu extrato.
 
 ## Metas no link e plano em Excel
 

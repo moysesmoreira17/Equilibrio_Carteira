@@ -1,9 +1,9 @@
-"""E se você tivesse seguido o site: mesmo dinheiro, só o passado, sem vender."""
+"""E se, nas recompras, você tivesse seguido o site: só o dinheiro das recompras muda."""
 import numpy as np
 import pandas as pd
 import pytest
 
-from carteira import otimizacao, simulacao
+from carteira import limpeza, otimizacao, rentabilidade, simulacao
 from tests.conftest import precos_sinteticos
 
 ATIVOS = ["PETR4", "VALE3", "ITUB4", "MXRF11", "HGLG11", "KNRI11"]
@@ -13,21 +13,20 @@ METAS = pd.Series({"Ação": 0.4, "FII": 0.4, "Renda Fixa": 0.2})
 CRIT = {otimizacao.PARIDADE: "site"}
 
 
-def _transacoes(datas):
-    """Começa com os 6 ativos; depois todo mês compra só PETR4 e MXRF11; vende um pouco de VALE3."""
-    linhas = []
-    for a in ATIVOS:
-        linhas.append({"data": datas[0], "ativo": a, "tipo": "compra", "quantidade": 10, "preco": 20.0})
+def _linha(d, a, tipo, q, p):
+    return {"data": d, "ativo": a, "tipo": tipo, "quantidade": q, "preco": p, "classe": CLASSES[a],
+            "valor_total": q * p, "custos": 0.0, "vencimento": ""}
+
+
+def _transacoes(fech, datas, vende_vale=True):
+    """Começa com os 6 ativos; depois todo mês recompra só PETR4 e MXRF11; vende todo o VALE3."""
+    linhas = [_linha(datas[0], a, "compra", 10, fech.at[datas[0], a]) for a in ATIVOS]
     for d in datas[1:]:
-        linhas.append({"data": d, "ativo": "PETR4", "tipo": "compra", "quantidade": 5, "preco": 20.0})
-        linhas.append({"data": d, "ativo": "MXRF11", "tipo": "compra", "quantidade": 5, "preco": 20.0})
-    linhas.append({"data": datas[5] + pd.Timedelta(days=1), "ativo": "VALE3", "tipo": "venda", "quantidade": 4, "preco": 22.0})
-    t = pd.DataFrame(linhas)
-    t["classe"] = t["ativo"].map(CLASSES)
-    t["valor_total"] = t["quantidade"] * t["preco"]
-    t["custos"] = 0.0
-    t["vencimento"] = ""
-    return t.sort_values("data").reset_index(drop=True)
+        linhas += [_linha(d, "PETR4", "compra", 5, fech.at[d, "PETR4"]), _linha(d, "MXRF11", "compra", 5, fech.at[d, "MXRF11"])]
+    if vende_vale:
+        d = datas[5]
+        linhas.append(_linha(d, "VALE3", "venda", 10, fech.at[d, "VALE3"]))
+    return pd.DataFrame(linhas)
 
 
 @pytest.fixture
@@ -36,53 +35,84 @@ def cenario():
     prov = pd.DataFrame(0.0, index=fech.index, columns=fech.columns)
     prov.iloc[::21, 3:] = 0.1
     datas = list(fech.index[[800 + 21 * k for k in range(20)]])
-    return fech, prov, _transacoes(datas), fech.index[-1]
+    return fech, prov, datas, fech.index[-1]
 
 
 def _rodar(fech, prov, t, hoje):
-    return simulacao.simular(t, fech, prov, None, CLASSES, METAS, CRIT, 3.0, 0.2, hoje)
+    return simulacao.simular(t, fech, prov, CLASSES, METAS, CRIT, 3.0, 0.2, hoje)
 
 
-def test_mesmo_dinheiro_nas_duas(cenario):
-    fech, prov, t, hoje = cenario
+def test_mesmas_compras_e_a_sua_carteira_bate(cenario):
+    fech, prov, datas, hoje = cenario
+    t = _transacoes(fech, datas)
     s = _rodar(fech, prov, t, hoje)
-    colocado = float((t["valor_total"] * np.where(t["tipo"] == "compra", 1, -1)).sum())
-    assert s.total[simulacao.APLICADO].iloc[-1] == pytest.approx(colocado)
-    assert s.fluxos["site"].sum() == pytest.approx(colocado)
-    assert s.fluxos[simulacao.COMO_VOCE_FEZ].sum() == pytest.approx(colocado)
-    # a sua carteira vale as suas cotas ao fechamento de hoje
+    compras = float(t.loc[t["tipo"] == "compra", "valor_total"].sum())
+    assert s.total[simulacao.APLICADO].iloc[-1] == pytest.approx(compras)
     qtd = t.assign(q=np.where(t["tipo"] == "compra", 1, -1) * t["quantidade"]).groupby("ativo")["q"].sum()
     assert s.patrimonio[simulacao.COMO_VOCE_FEZ].iloc[-1] == pytest.approx(float((qtd * fech.iloc[-1][qtd.index]).sum()))
+    assert s.resumo.loc[simulacao.COMO_VOCE_FEZ, "vendas"] == pytest.approx(10 * fech.at[datas[5], "VALE3"])
 
 
-def test_o_site_espalha_o_dinheiro_e_respeita_as_metas(cenario):
-    fech, prov, t, hoje = cenario
+def test_recompras_vao_para_o_que_o_site_recomenda(cenario):
+    fech, prov, datas, hoje = cenario
+    s = _rodar(fech, prov, _transacoes(fech, datas), hoje)
+    voce, site = s.pesos_hoje[simulacao.COMO_VOCE_FEZ], s.pesos_hoje["site"]
+    for a in ("ITUB4", "HGLG11", "KNRI11"):  # você só recomprava PETR4 e MXRF11
+        assert site[a] > voce[a] + 0.03
+    assert site.get("VALE3", 0.0) == 0.0  # vendeu tudo: a cópia também
+    assert len(s.trocas["site"]) == len(datas) - 1
+    assert s.trocas["site"]["valor"].sum() == pytest.approx(
+        sum(5 * fech.at[d, "PETR4"] + 5 * fech.at[d, "MXRF11"] for d in datas[1:]))
+
+
+def test_sem_recompra_as_duas_sao_iguais(cenario):
+    fech, prov, datas, hoje = cenario
+    t = pd.DataFrame([_linha(datas[k], a, "compra", 10, fech.at[datas[k], a]) for k, a in enumerate(ATIVOS)])
     s = _rodar(fech, prov, t, hoje)
-    pesos = s.pesos_hoje["site"]
-    assert (pesos[["ITUB4", "HGLG11", "KNRI11"]] > 0.08).all()  # você só comprava PETR4 e MXRF11
-    por_classe = pesos.groupby(CLASSES.reindex(pesos.index)).sum()
-    assert por_classe["Ação"] == pytest.approx(0.5, abs=0.06) and por_classe["FII"] == pytest.approx(0.5, abs=0.06)
-    assert s.revisoes_com_modelo["site"] == s.revisoes  # 800 pregões antes: sempre havia histórico
+    pd.testing.assert_series_equal(s.patrimonio["site"], s.patrimonio[simulacao.COMO_VOCE_FEZ], check_names=False)
+    assert s.trocas["site"].empty
 
 
 def test_so_usa_o_passado(cenario):
-    fech, prov, t, hoje = cenario
+    fech, prov, datas, hoje = cenario
+    t = _transacoes(fech, datas)
     s = _rodar(fech, prov, t, hoje)
     mexido = fech.copy()
-    corte = t["data"].iloc[-1] + pd.Timedelta(days=3)
-    mexido.loc[mexido.index > corte, "PETR4"] *= 3.0  # o futuro muda...
+    corte = datas[-1] + pd.Timedelta(days=3)
+    mexido.loc[mexido.index > corte, "ITUB4"] *= 3.0  # o futuro muda...
     s2 = _rodar(mexido, prov, t, hoje)
     antes = s.patrimonio.index <= corte
     pd.testing.assert_series_equal(s.patrimonio["site"][antes], s2.patrimonio["site"][antes])  # ...o passado não
-    assert s2.patrimonio["site"].iloc[-1] > s.patrimonio["site"].iloc[-1]
 
 
 def test_ativo_sem_cotacao_vale_pelo_custo(cenario):
-    fech, prov, t, hoje = cenario
-    extra = pd.DataFrame([{"data": t["data"].iloc[0], "ativo": "XXXX11", "tipo": "compra", "quantidade": 10,
-                           "preco": 50.0, "classe": "FII", "valor_total": 500.0, "custos": 0.0, "vencimento": ""}])
+    fech, prov, datas, hoje = cenario
+    t = _transacoes(fech, datas)
+    extra = pd.DataFrame([_linha(datas[0], "XXXX11", "compra", 10, 50.0)])
     s = _rodar(fech, prov, pd.concat([t, extra], ignore_index=True), hoje)
     s0 = _rodar(fech, prov, t, hoje)
     assert s.sem_cotacao == ["XXXX11"]
     diff = s.patrimonio[simulacao.COMO_VOCE_FEZ] - s0.patrimonio[simulacao.COMO_VOCE_FEZ]
     assert diff.iloc[-1] == pytest.approx(500.0)
+
+
+def test_desdobro_que_o_yahoo_nao_corrigiu():
+    fech = precos_sinteticos(["XPSF11", "MXRF11"], dias=600)
+    dia = fech.index[300]
+    sem_ajuste = fech.copy()
+    sem_ajuste.loc[sem_ajuste.index < dia, "XPSF11"] *= 10  # como o Yahoo guardou
+    eventos = pd.DataFrame({"ativo": ["XPSF11"], "data": [dia + pd.Timedelta(days=3)], "razao": [10.0]})
+    f, _, d, corrigidos = limpeza.corrigir_desdobros_esquecidos(sem_ajuste, None, pd.DataFrame(), eventos)
+    assert corrigidos == ["XPSF11"] and d.loc[dia, "XPSF11"] == 10.0
+    pd.testing.assert_frame_equal(f, fech)
+    _, _, _, nada = limpeza.corrigir_desdobros_esquecidos(fech, None, None, eventos)  # já corrigido: não mexe
+    assert nada == []
+
+
+def test_eventos_de_desdobro_do_extrato():
+    t = pd.DataFrame([
+        {"data": pd.Timestamp("2021-01-04"), "ativo": "KISU11", "tipo": "compra", "quantidade": 5.0},
+        {"data": pd.Timestamp("2021-07-27"), "ativo": "KISU11", "tipo": "desdobro", "quantidade": 45.0},
+    ])
+    ev = rentabilidade.eventos_de_desdobro(t)
+    assert ev.iloc[0]["razao"] == pytest.approx(10.0)
