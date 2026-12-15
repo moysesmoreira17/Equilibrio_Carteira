@@ -77,6 +77,7 @@ class Estimativa:
     encolhimento_media: float
     encolhimento_cov: float
     semanas_limitadas: int = 0  # valores cortados pela winsorização
+    semanais: np.ndarray | None = None  # os retornos semanais da janela, já limitados (para estimar classe por classe)
 
 
 def estimar(retornos: pd.DataFrame, ativos: list[str], anos: float) -> Estimativa:
@@ -85,7 +86,7 @@ def estimar(retornos: pd.DataFrame, ativos: list[str], anos: float) -> Estimativ
     x, cortes = limpeza.winsorizar(janela.to_numpy(dtype=float))
     cov, ic = covariancia_ledoit_wolf(x)
     media, im = medias_bayes_stein(x, cov)
-    return Estimativa(list(ativos), media * S, cov * S, len(janela), janela.index[0], janela.index[-1], im, ic, cortes)
+    return Estimativa(list(ativos), media * S, cov * S, len(janela), janela.index[0], janela.index[-1], im, ic, cortes, x)
 
 
 def _desempenho(w: np.ndarray, e: Estimativa, livre_risco: float) -> tuple[float, float, float]:
@@ -153,10 +154,14 @@ def pesos_com_classes(e: Estimativa, grupos: list[str], alvo_grupo: dict[str, fl
     n = len(e.ativos)
     alvo = {k: float(v) for k, v in alvo_grupo.items() if (grupos == k).any()}
     if criterio == PARIDADE:
+        # O risco de cada classe é estimado só com os ativos dela (o encolhimento de Ledoit-Wolf
+        # puxa para a variância média da própria classe). Com todos juntos, a variância dos FIIs
+        # seria puxada para a das ações e os pesos deles ficariam artificialmente parecidos.
         w = np.zeros(n)
         for k, a in alvo.items():
             idx = np.where(grupos == k)[0]
-            w[idx] = paridade_de_risco(e.cov[np.ix_(idx, idx)]) * a
+            cov = covariancia_ledoit_wolf(e.semanais[:, idx])[0] if e.semanais is not None else e.cov[np.ix_(idx, idx)]
+            w[idx] = paridade_de_risco(cov) * a
         return w / w.sum()
     limites = []
     for k in grupos:
