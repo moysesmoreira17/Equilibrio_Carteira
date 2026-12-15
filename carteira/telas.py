@@ -484,8 +484,10 @@ def passo_3_aporte(ctx: Contexto, modelo: Modelo | None) -> None:
     st.header("3️⃣ Onde aportar este mês")
     aporte = st.number_input("Quanto você vai investir agora (R$)", min_value=0.0, value=1000.0, step=100.0)
     st.markdown(
-        "O dinheiro vai para o que está **mais abaixo do ideal**: cotas inteiras na bolsa e frações de 0,01 título no "
-        "Tesouro. Nada é vendido. Um aporte só não fecha a diferença: repetindo a cada mês, a carteira vai se "
+        "O dinheiro vai para o que está **mais abaixo do ideal**, cada ativo com uma parte proporcional ao que falta: "
+        "cotas inteiras na bolsa e frações de 0,01 título no Tesouro. **O ativo mais longe da meta tem prioridade**: "
+        "ele completa a cota dele com as sobras dos outros; se nem assim couber, a parte dele fica guardada para o "
+        "próximo aporte. Nada é vendido. Um aporte só não fecha a diferença: repetindo a cada mês, a carteira vai se "
         "aproximando do ideal."
     )
     if modelo is None:
@@ -498,6 +500,9 @@ def passo_3_aporte(ctx: Contexto, modelo: Modelo | None) -> None:
     plano, sobra = otimizacao.plano_aporte(df["valor_atual"], df["peso_ideal"], precos, aporte, passos)
     plano["classe"] = df["classe"].reindex(plano.index)
     comprar = plano[plano["comprar_rs"] > 0.005]
+    for ativo, valor in plano.attrs.get("guardado", {}).items():
+        st.info(f"💰 **Guarde {_brl(valor)} para {ativo}**: é o que está mais longe da meta, mas esse valor ainda não "
+                f"paga uma cota ({_brl(float(plano.at[ativo, 'preco']))}). Junte com o próximo aporte.")
     if comprar.empty:
         st.info("Com esse valor não dá para comprar nenhuma cota inteira do que está abaixo do ideal.")
         return
@@ -518,7 +523,8 @@ def passo_3_aporte(ctx: Contexto, modelo: Modelo | None) -> None:
         "Ativo": ["Aporte", "Sobra (guarde para o próximo)"], "Comprar": ["", ""], "Preço (R$)": [None, None],
         "Total (R$)": [aporte, sobra]})], ignore_index=True))
     m[0].metric("Total das compras", _brl(float(comprar["comprar_rs"].sum())))
-    m[1].metric("Sobra", _brl(sobra), help="O que não dá para usar em cotas inteiras. Fica para o próximo aporte.")
+    m[1].metric("Sobra", _brl(sobra), help="O que não dá para usar em cotas inteiras, mais o que ficou guardado para o ativo mais longe da meta. "
+                       "Fica para o próximo aporte.")
     m[2].metric("Itens comprados", len(comprar))
     if comprar["sem_preco"].any():
         st.caption("Linha \"(a definir)\": a sua meta tem essa classe, mas a carteira ainda não tem nenhum ativo dela. "

@@ -199,3 +199,19 @@ def test_ideal_nao_premia_risco_quando_o_cdi_esta_acima():
     assert w[0] > 0.9  # fica no menos arriscado
     w_sharpe_cdi = O.maximo_sharpe(e, 0.136, 1.0)
     assert w_sharpe_cdi[1] > w[1]  # o Sharpe contra o CDI empurraria para o arriscado
+
+
+def test_plano_prioriza_o_mais_longe_da_meta():
+    """O mais longe da meta completa a cota com as sobras; sem cota possível, a parte dele fica guardada."""
+    import pandas as pd
+    from carteira import otimizacao as o
+    v = pd.Series({"IVVB11": 0.0, "SNME11": 400.0, "BBSE3": 470.0, "VALE3": 470.0, "PETR4": 470.0, "OUTRO": 18000.0})
+    alvo = pd.Series({"IVVB11": .10, "SNME11": .04, "BBSE3": .037, "VALE3": .033, "PETR4": .034, "OUTRO": .756})
+    px = pd.Series({"IVVB11": 453.33, "SNME11": 8.24, "BBSE3": 34.6, "VALE3": 55.5, "PETR4": 39.0, "OUTRO": 10.0})
+    plano, sobra = o.plano_aporte(v, alvo, px, 675.0)
+    assert plano.at["IVVB11", "cotas"] == 1 and not plano.attrs["guardado"]  # a parte dele (≈R$ 380) não pagava a cota
+    assert plano["comprar_rs"].sum() + sobra == __import__("pytest").approx(675.0)
+    plano, sobra = o.plano_aporte(v, alvo, px, 300.0)
+    guardado = plano.attrs["guardado"]["IVVB11"]
+    assert plano.at["IVVB11", "cotas"] == 0 and guardado > 150
+    assert sobra >= guardado  # a parte dele não foi para os outros

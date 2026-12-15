@@ -272,12 +272,19 @@ def desempenho(w: np.ndarray, e: Estimativa, livre_risco: float = 0.0) -> dict[s
 
 def plano_aporte(valores: pd.Series, alvo: pd.Series, precos: pd.Series, aporte: float,
                  passos: pd.Series | None = None) -> tuple[pd.DataFrame, float]:
-    """Distribui o aporte só com compras (nada é vendido): primeiro cobre a falta dos
-    ativos abaixo do peso-alvo, depois reparte o resto pelos pesos-alvo.
+    """Distribui o aporte só com compras (nada é vendido):
 
-    Compra em múltiplos de `passos` (1 cota na bolsa, 0,01 título no Tesouro). Linha sem preço
-    (uma classe ainda sem ativo) recebe o valor em reais. Com a sobra, compra um passo por vez
-    do ativo que mais falta e que ainda cabe. Devolve (plano, sobra em R$)."""
+    1. Cada ativo abaixo do peso-alvo recebe uma parte proporcional à sua falta (se o aporte
+       cobre todas as faltas, o resto vai pelos pesos-alvo), em múltiplos de `passos`
+       (1 cota na bolsa, 0,01 título no Tesouro).
+    2. Prioridade: o ativo mais longe da meta (maior falta em R$) completa a cota dele com as
+       sobras dos outros.
+    3. Se nem assim cabe uma cota dele, a parte dele fica guardada para o próximo aporte e não
+       vai para os outros.
+    4. O resto compra um passo por vez do ativo que mais falta e que ainda cabe.
+
+    Linha sem preço (uma classe ainda sem ativo) recebe o valor em reais. Devolve (plano, sobra
+    em R$; a sobra inclui o que ficou guardado)."""
     ativos = alvo.index
     alvo = alvo / alvo.sum()
     valores = valores.reindex(ativos).fillna(0.0)
@@ -295,9 +302,23 @@ def plano_aporte(valores: pd.Series, alvo: pd.Series, precos: pd.Series, aporte:
     em_reais = (np.floor(desejado * 100) / 100).where(sem_preco, 0.0)
     gasto = (n_lotes * lote).fillna(0.0) + em_reais
     sobra = aporte - float(gasto.sum())
+
+    # 2 e 3: o mais longe da meta passa na frente; se não couber, a parte dele fica guardada
+    guardado, prioridade = 0.0, None
+    candidatos = falta[(~sem_preco) & (falta > 1e-9)]
+    if not candidatos.empty:
+        prioridade = candidatos.idxmax()
+        if desejado[prioridade] - gasto[prioridade] > 1e-9 and lote[prioridade] <= sobra + 1e-9:
+            n_lotes[prioridade] += 1
+            gasto[prioridade] += float(lote[prioridade])
+            sobra -= float(lote[prioridade])
+        guardado = max(float(desejado[prioridade] - gasto[prioridade]), 0.0)
+
+    # 4: o resto, um passo por vez, do que mais falta e ainda cabe
     while True:
-        faltando = (desejado - gasto)[(~sem_preco) & (lote <= sobra + 1e-9)]
-        faltando = faltando[faltando > 1e-9]
+        livre = sobra - guardado
+        faltando = (desejado - gasto)[(~sem_preco) & (lote <= livre + 1e-9)]
+        faltando = faltando[(faltando > 1e-9) & (faltando.index != prioridade)]
         if faltando.empty:
             break
         ativo = faltando.idxmax()
@@ -314,6 +335,7 @@ def plano_aporte(valores: pd.Series, alvo: pd.Series, precos: pd.Series, aporte:
         "sem_preco": sem_preco,
     })
     plano["peso_depois"] = (valores + plano["comprar_rs"]) / (valores.sum() + plano["comprar_rs"].sum())
+    plano.attrs["guardado"] = {prioridade: guardado} if guardado > 0.005 else {}
     return plano.sort_values("comprar_rs", ascending=False), float(sobra)
 
 
